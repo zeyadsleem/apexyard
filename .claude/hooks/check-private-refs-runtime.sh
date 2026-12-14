@@ -106,6 +106,11 @@ if [ -n "$body_file" ]; then
 fi
 
 escape_regex() { printf '%s' "$1" | LC_ALL=C sed -E 's/[][\\/.^$*+?(){}|#]/\\&/g'; }
+# GNU grep 3.8+ prints "stray \ before X" on stderr for an escape before a byte
+# that is not an ERE special, and a gate caller treats any output as a finding.
+# `escape_regex` escapes `/` and `#` for the sed patterns below; grep needs
+# neither. A doubled backslash stays intact: `\b` and `\w` are word operators.
+strip_grep_escapes() { printf '%s' "$1" | LC_ALL=C sed -E 's|\\([/#])|\1|g'; }
 block() {
   echo "BLOCKED: tracker wrapper content contains a private portfolio reference. The matched identifier is intentionally withheld." >&2
   exit 2
@@ -113,6 +118,7 @@ block() {
 
 haystack_matches() {
   local regex="$1" case_sensitive="$2" rc
+  regex=$(strip_grep_escapes "$regex") || block
   if [ "$case_sensitive" = "1" ]; then
     printf '%s' "$haystack" | LC_ALL=C grep -qE "$regex"
   else
@@ -183,7 +189,7 @@ owner_bare_mention_remains() {
     -e "s#(^|[^A-Za-z0-9_-])${escaped}/[a-z0-9_-]+#\\1#g")
   rc=$?
   [ "$rc" -eq 0 ] || return 0
-  printf '%s' "$stripped" | LC_ALL=C grep -qE "(^|[^A-Za-z0-9_])${escaped}([^A-Za-z0-9_]|\$)"
+  printf '%s' "$stripped" | LC_ALL=C grep -qE "(^|[^A-Za-z0-9_])$(strip_grep_escapes "$escaped")([^A-Za-z0-9_]|\$)"
   rc=$?
   [ "$rc" -eq 1 ] && return 1
   return 0

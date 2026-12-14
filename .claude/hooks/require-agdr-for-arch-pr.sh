@@ -501,7 +501,7 @@ EOF
 while IFS= read -r depfile; do
   [ -z "$depfile" ] && continue
   # Does the diff actually touch this file (at any depth)?
-  TOUCHED=$(echo "$CHANGED_FILES" | grep -E "(^|/)$(printf '%s' "$depfile" | sed -E 's/[.[\\/^$*+?(){}|]/\\&/g')$" || true)
+  TOUCHED=$(echo "$CHANGED_FILES" | grep -E "(^|/)$(printf '%s' "$depfile" | sed -E 's/[.[\\^$*+?(){}|]/\\&/g')$" || true)
   [ -z "$TOUCHED" ] && continue
 
   while IFS= read -r file; do

@@ -913,7 +913,7 @@ if [ -n "$BODY_FILE" ]; then
   fi
 fi
 
-if echo "$COMMAND" | grep -qE '\-\-body(-file)?\b|[[:space:]]-F[[:space:]]'; then
+if echo "$COMMAND" | grep -qE -e '--body(-file)?\b|[[:space:]]-F[[:space:]]'; then
   # Combined haystack — scan both the file content (if --body-file) and the
   # raw command (so inline --body "..." also matches).
   HAYSTACK=$(printf '%s\n%s\n' "$BODY_CONTENT" "$COMMAND")

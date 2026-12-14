@@ -198,7 +198,7 @@ _private_refs_name_repo_matches() {
 # Fail closed: any pipeline error returns 0 ("bare mention remains").
 _private_refs_owner_bare_mention_remains_stream() {
   local owner_name="$1"
-  local content esc_lc haystack_lc stripped_lc rc
+  local content esc_lc haystack_lc stripped_lc grep_lc rc
 
   content=$(cat)
   rc=$?
@@ -221,14 +221,29 @@ _private_refs_owner_bare_mention_remains_stream() {
   rc=$?
   [ "$rc" -eq 0 ] || return 0
 
-  printf '%s' "$stripped_lc" | LC_ALL=C grep -qE "(^|[^A-Za-z0-9_])${esc_lc}([^A-Za-z0-9_]|\$)"
+  grep_lc=$(_private_refs_grep_ere "$esc_lc")
+  rc=$?
+  [ "$rc" -eq 0 ] || return 0
+
+  printf '%s' "$stripped_lc" | LC_ALL=C grep -qE "(^|[^A-Za-z0-9_])${grep_lc}([^A-Za-z0-9_]|\$)"
   rc=$?
   [ "$rc" -eq 1 ] && return 1
   return 0
 }
 
+# GNU grep 3.8+ prints "stray \ before X" on stderr for an escape before a
+# byte that is not an ERE special, and gate callers treat any hook output as a
+# finding. The escape helpers below add `\/` and `\#` for sed's benefit; grep
+# needs neither, so drop just those escapes before handing it a pattern. A
+# doubled backslash (`\\`, a literal backslash) is left alone: `\b`, `\w` and
+# friends are word operators to GNU grep, not the bytes they escape.
+_private_refs_grep_ere() {
+  printf '%s' "$1" | LC_ALL=C sed -E 's|\\([/#])|\1|g'
+}
+
 _private_refs_stream_matches_regex() {
-  local regex="$1"
+  local regex
+  regex=$(_private_refs_grep_ere "$1")
   LC_ALL=C grep -qiE "$regex"
 }
 

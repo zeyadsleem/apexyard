@@ -376,7 +376,7 @@ fi
 # (me2resh/apexyard#1068 round 3).
 TARGET_REPO=""
 for r in $PUBLIC_REPOS; do
-  esc=$(printf '%s' "$r" | sed -E 's/[][\\/.^$*+?(){}|]/\\&/g')
+  esc=$(printf '%s' "$r" | sed -E 's/[][\\.^$*+?(){}|]/\\&/g')
   # --repo/-R flag form: the slug, optionally quoted, terminated by a
   # matching quote, whitespace, or end of segment.
   if printf '%s' "$WRITE_SEGMENT" | grep -qE -- "(--repo|-R)[[:space:]]+[\"']?${esc}([\"'[:space:]]|\$)"; then
@@ -1093,6 +1093,12 @@ TARGET_OWNER=$(echo "$TARGET_REPO" | awk -F/ '{print $1}')
 
 LEAKS=""
 
+# GNU grep 3.8+ prints "stray \ before X" on stderr for an escape before a byte
+# that is not an ERE special, and a gate caller treats any output as a finding.
+# `esc_lc` above escapes `/` and `#` for its sed patterns; grep needs neither.
+# A doubled backslash stays intact: `\b` and `\w` are word operators, not bytes.
+strip_grep_escapes() { printf '%s' "$1" | LC_ALL=C sed -E 's|\\([/#])|\1|g'; }
+
 # Reusable matcher: given a pattern regex, if it fires against HAYSTACK,
 # append the token to LEAKS with a labelled prefix.
 # shellcheck disable=SC2329
@@ -1116,7 +1122,7 @@ for name_idx in "${!NAMES[@]}"; do
   if [ "$n" = "$TARGET_NAME" ]; then continue; fi
 
   # Whole-word, case-insensitive. Escape regex-special chars in $n.
-  esc=$(printf '%s' "$n" | sed -E 's/[][\\/.^$*+?(){}|]/\\&/g')
+  esc=$(printf '%s' "$n" | sed -E 's/[][\\.^$*+?(){}|]/\\&/g')
 
   if [ "$n" = "$TARGET_OWNER" ]; then
     # me2resh/apexyard#1387 — narrow owner exemption. Strip only the two
@@ -1141,7 +1147,7 @@ for name_idx in "${!NAMES[@]}"; do
     # what the strip removes and a legitimate dotted slug ends up
     # scrutinised again by the bare-mention check below; that fails in
     # the hook's documented safe direction (more scanning, never less).
-    esc_lc=$(printf '%s' "$n" | tr '[:upper:]' '[:lower:]' | sed -E 's/[][\\/.^$*+?(){}|]/\\&/g')
+    esc_lc=$(printf '%s' "$n" | tr '[:upper:]' '[:lower:]' | sed -E 's/[][\\/.^$*+?(){}|#]/\\&/g')
     haystack_lc=$(printf '%s' "$HAYSTACK" | tr '[:upper:]' '[:lower:]')
     stripped_lc=$(printf '%s' "$haystack_lc" | sed -E \
       -e "s/@${esc_lc}([^A-Za-z0-9_-]|\$)/\\1/g" \
@@ -1155,7 +1161,7 @@ for name_idx in "${!NAMES[@]}"; do
     # passed the owner branch even though the generic per-name check two
     # lines down (`grep -qiwE`, which already treats `-` as a boundary)
     # would have blocked the exact same text for any OTHER registered name.
-    if ! printf '%s' "$stripped_lc" | grep -qE "(^|[^A-Za-z0-9_])${esc_lc}([^A-Za-z0-9_]|\$)"; then
+    if ! printf '%s' "$stripped_lc" | grep -qE "(^|[^A-Za-z0-9_])$(strip_grep_escapes "$esc_lc")([^A-Za-z0-9_]|\$)"; then
       continue
     fi
     # Falls through: a bare mention of the owner's name remains after
@@ -1172,7 +1178,7 @@ for repo_idx in "${!REPOS[@]}"; do
   rp="${REPOS[$repo_idx]}"
   [ "${REPOS_PUBLIC[$repo_idx]}" = "1" ] && continue
   if [ "$rp" = "$TARGET_REPO" ]; then continue; fi
-  esc=$(printf '%s' "$rp" | sed -E 's/[][\\/.^$*+?(){}|]/\\&/g')
+  esc=$(printf '%s' "$rp" | sed -E 's/[][\\.^$*+?(){}|]/\\&/g')
   # A slash can precede a slug in a URL or follow it in an issue path.
   # Keep hyphens excluded so a slug within a longer token stays unmatched.
   if echo "$HAYSTACK" | grep -qiE "(^|[^A-Za-z0-9_-])${esc}(#[0-9]+)?([^A-Za-z0-9_-]|$)"; then
@@ -1184,7 +1190,7 @@ done
 for ws_idx in "${!WORKSPACES[@]}"; do
   ws="${WORKSPACES[$ws_idx]}"
   [ "${WORKSPACES_PUBLIC[$ws_idx]}" = "1" ] && continue
-  esc=$(printf '%s' "$ws" | sed -E 's/[][\\/.^$*+?(){}|]/\\&/g')
+  esc=$(printf '%s' "$ws" | sed -E 's/[][\\.^$*+?(){}|]/\\&/g')
   # Workspace-path boundaries: path-chars `/` and `-` ARE allowed *after* the
   # match (e.g. `workspace/ws-marlow/app.ts` is a real reference — the
   # trailing `/` marks a sub-path, not a suffix extension of the token). The
