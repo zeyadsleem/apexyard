@@ -15,6 +15,7 @@
 #   HOOK_TEST_WEIGHTS_FILE overrides that path.
 #   A missing or empty file uses round-robin. Missing tests use weight 10.
 #   HOOK_TEST_SHARD=1 HOOK_TEST_SHARDS=4 bin/run-hook-tests.sh
+#   HOOK_TEST_TIMEOUT=600 bin/run-hook-tests.sh  # raise the per-test cap
 #
 # Quarantine: tests that genuinely cannot run headless (or are known-failing
 # and tracked for a fix) are listed in QUARANTINE below, each with a reason.
@@ -131,9 +132,13 @@ is_quarantined() {
 }
 
 # Per-test wall-clock cap (Linux `timeout`; falls back to no cap if absent).
+# 300s, not 120s: the agy adapter suite alone runs 404 assertions and takes
+# ~2m20s on a slower host, so a 120s cap killed it mid-run and reported a
+# failure the suite never reached. Override with HOOK_TEST_TIMEOUT.
+TIMEOUT_SECS=${HOOK_TEST_TIMEOUT:-300}
 TIMEOUT_BIN=""
-command -v timeout >/dev/null 2>&1 && TIMEOUT_BIN="timeout 120"
-command -v gtimeout >/dev/null 2>&1 && TIMEOUT_BIN="gtimeout 120"
+command -v timeout >/dev/null 2>&1 && TIMEOUT_BIN="timeout $TIMEOUT_SECS"
+command -v gtimeout >/dev/null 2>&1 && TIMEOUT_BIN="gtimeout $TIMEOUT_SECS"
 
 # Portable array population (bash 3.2 on macOS has no `mapfile`).
 TESTS=()
